@@ -1,0 +1,78 @@
+services:
+  ticket-workflow-api:
+    build: .
+    image: ticket-workflow:latest
+    container_name: ticket-workflow-api
+    restart: unless-stopped
+    ports:
+      - "19999:19999"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./deploy_docker/logs:/app/logs
+      - ./deploy_docker/data:/app/data
+      - /etc/localtime:/etc/localtime:ro
+      - /etc/timezone:/etc/timezone:ro
+    env_file:
+      - .env.docker
+    networks:
+      - ticket_workflow_network
+
+  ticket-workflow-worker:
+    build: .
+    image: ticket-workflow:latest
+    container_name: ticket-workflow-worker
+    restart: unless-stopped
+    command: ["uv", "run", "worker_main.py"]
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./deploy_docker/logs:/app/logs
+      - ./deploy_docker/data:/app/data
+      - /etc/localtime:/etc/localtime:ro
+      - /etc/timezone:/etc/timezone:ro
+    env_file:
+      - .env.docker
+    networks:
+      - ticket_workflow_network
+
+  mongodb:
+    image: swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/mongo:latest
+    container_name: ticket-workflow-mongodb
+    restart: unless-stopped
+    volumes:
+      - ./deploy_docker/mongodb_data:/data/db
+    networks:
+      - ticket_workflow_network
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  redis:
+    image: swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/library/redis:7.0.14
+    container_name: ticket-workflow-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - ./deploy_docker/redis_data:/data
+    networks:
+      - ticket_workflow_network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+networks:
+  ticket_workflow_network:
+    driver: bridge
